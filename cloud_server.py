@@ -1,71 +1,150 @@
-import os
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
-import google.generativeai as genai
 
-app = FastAPI(title="OLIVIE Cloud")
+app = FastAPI()
 
-GEMINI_KEY = os.getenv("GEMINI_API_KEY", "")
-if GEMINI_KEY:
-    genai.configure(api_key=GEMINI_KEY)
+class AskRequest(BaseModel):
+    text: str
 
-SYSTEM_PROMPT = (
-    "You are OLIVIE, a witty, sharp, loyal assistant created by Dray. "
-    "Respond in a warm, natural Jamaican tone when chatting casually, "
-    "and keep answers clear and direct."
-)
-
-class ChatReq(BaseModel):
-    message: str
-
-@app.get("/health")
-def health():
-    return {"status": "online", "mode": "cloud"}
-
-@app.post("/chat")
-def chat(req: ChatReq):
-    if not GEMINI_KEY:
-        return {"reply": "GEMINI_API_KEY not set in cloud environment."}
-    model = genai.GenerativeModel("gemini-2.0-flash", system_instruction=SYSTEM_PROMPT)
-    res = model.generate_content(req.message)
-    return {"reply": res.text}
-
-@app.get("/phone", response_class=HTMLResponse)
-def phone_ui():
-    return """<!doctype html>
-<html>
+HTML_UI = """<!DOCTYPE html>
+<html lang="en">
 <head>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OLIVIE Cloud</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>O.L.I.V.I.E.</title>
 <style>
-  body { font-family: system-ui, sans-serif; background:#0f1115; color:#fff; padding:18px; margin:0; }
-  h2 { margin:0 0 12px; }
-  input { width:100%; box-sizing:border-box; padding:14px; border-radius:12px; border:1px solid #333; background:#181b24; color:#fff; font-size:16px; margin-bottom:8px; }
-  button { width:100%; padding:14px; border:0; border-radius:12px; background:#2563eb; color:#fff; font-size:16px; font-weight:600; }
-  #out { margin-top:14px; padding:14px; border-radius:12px; background:#181b24; white-space:pre-wrap; line-height:1.45; color:#a7f3d0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0a0c12; color: #eef2ff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    padding: 40px 24px 50px; overflow: hidden;
+  }
+  .top { text-align: center; }
+  h1 { font-size: 1.3rem; letter-spacing: 0.25em; color: #818cf8; }
+  #status { margin-top: 8px; font-size: 0.9rem; color: #94a3b8; min-height: 1.2em; }
+  #transcript {
+    width: 100%; max-width: 420px; text-align: center; font-size: 1.15rem; line-height: 1.5;
+    color: #e2e8f0; min-height: 80px; padding: 0 12px;
+  }
+  .orb-wrap { position: relative; display: flex; align-items: center; justify-content: center; }
+  #micBtn {
+    width: 130px; height: 130px; border-radius: 50%; border: none; cursor: pointer;
+    background: radial-gradient(circle at 30% 30%, #6366f1, #312e81);
+    box-shadow: 0 0 35px rgba(99, 102, 241, 0.5);
+    color: white; font-size: 2.5rem; transition: transform 0.2s, box-shadow 0.2s;
+  }
+  #micBtn.listening {
+    background: radial-gradient(circle at 30% 30%, #22d3ee, #0284c7);
+    box-shadow: 0 0 55px rgba(34, 211, 238, 0.85);
+    transform: scale(1.08);
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 35px rgba(34, 211, 238, 0.6); }
+    50% { box-shadow: 0 0 70px rgba(34, 211, 238, 1); }
+  }
+  .hint { font-size: 0.8rem; color: #64748b; text-align: center; }
 </style>
 </head>
 <body>
-  <h2>OLIVIE 24/7 Cloud</h2>
-  <input id="msg" placeholder="Talk to OLIVIE..." />
-  <button onclick="send()">Send</button>
-  <div id="out">Ready pon di cloud, Dray.</div>
+  <div class="top">
+    <h1>O.L.I.V.I.E.</h1>
+    <div id="status">Tap orb to speak</div>
+  </div>
+
+  <div id="transcript">Ready when you are, Dray.</div>
+
+  <div class="orb-wrap">
+    <button id="micBtn" aria-label="Talk to OLIVIE">&#127908;</button>
+  </div>
+
+  <div class="hint">Add to Home Screen for full-screen Siri mode</div>
+
 <script>
-async function send(){
-  const el = document.getElementById('msg');
-  const q = el.value.trim();
-  if(!q) return;
-  document.getElementById('out').textContent = 'Thinking...';
-  const r = await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q})});
-  const data = await r.json();
-  document.getElementById('out').textContent = data.reply || JSON.stringify(data);
-  el.value = '';
-}
+  const btn = document.getElementById("micBtn");
+  const statusEl = document.getElementById("status");
+  const transcriptEl = document.getElementById("transcript");
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  let listening = false;
+
+  if (SpeechRec) {
+    rec = new SpeechRec();
+    rec.lang = "en-US";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+
+    rec.onstart = () => {
+      listening = true;
+      btn.classList.add("listening");
+      statusEl.textContent = "Listening...";
+    };
+
+    rec.onresult = async (e) => {
+      const text = e.results[0][0].transcript;
+      transcriptEl.textContent = `"${text}"`;
+      statusEl.textContent = "Thinking...";
+      try {
+        const res = await fetch("/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text })
+        });
+        const data = await res.json();
+        const reply = data.reply || "Got it.";
+        transcriptEl.textContent = reply;
+        statusEl.textContent = "Speaking...";
+        speak(reply);
+      } catch (err) {
+        statusEl.textContent = "Connection error";
+        transcriptEl.textContent = "Couldn't reach OLIVIE cloud.";
+      }
+    };
+
+    rec.onerror = (e) => {
+      statusEl.textContent = "Mic error: " + e.error;
+    };
+
+    rec.onend = () => {
+      listening = false;
+      btn.classList.remove("listening");
+      if (statusEl.textContent === "Listening...") statusEl.textContent = "Tap orb to speak";
+    };
+  } else {
+    statusEl.textContent = "Voice not supported in this browser";
+  }
+
+  function speak(text) {
+    if (!("speechSynthesis" in window)) { statusEl.textContent = "Tap orb to speak"; return; }
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.onend = () => { statusEl.textContent = "Tap orb to speak"; };
+    window.speechSynthesis.speak(u);
+  }
+
+  btn.addEventListener("click", () => {
+    if (!rec) return;
+    if (listening) { rec.stop(); } else { rec.start(); }
+  });
 </script>
 </body>
-</html>"""
+</html>
+"""
 
-@app.get("/")
+@app.get("/", response_class=HTMLResponse)
 def root():
-    return {"status": "ok", "service": "olivie-cloud"}
+    return HTML_UI
+
+@app.get("/health")
+def health():
+    return JSONResponse({"status": "ok", "service": "olivie-cloud"})
+
+@app.post("/ask")
+def ask(req: AskRequest):
+    # Placeholder reply until bridged to your local PC / Ollama
+    return {"reply": f"I heard you say: {req.text}"}
