@@ -65,3 +65,7 @@ async function send(){
 </script>
 </body>
 </html>"""
+
+@app.get("/")
+def root():
+    return {"status": "ok", "service": "olivie-cloud"}
