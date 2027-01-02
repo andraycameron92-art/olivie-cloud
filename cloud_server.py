@@ -28,50 +28,53 @@ HTML_UI = """<!DOCTYPE html>
     padding: 40px 24px 50px; overflow: hidden; position: relative;
   }
 
-  @property --angle {
-    syntax: "<angle>";
-    initial-value: 0deg;
-    inherits: false;
-  }
-
-  /* Pure Animated Edge Lighting (No PNG) */
+  /* Bulletproof Animated Edge Lighting (Mobile-Safe) */
   #edgeGlow {
     position: fixed;
     inset: 0;
     pointer-events: none;
     z-index: 9999;
-    padding: 6px;
-    border-radius: 44px;
     opacity: 0;
+    transition: opacity 0.3s ease;
+    overflow: hidden;
+  }
+  #edgeGlow::before {
+    content: "";
+    position: absolute;
+    inset: -40%;
     background: conic-gradient(
-      from var(--angle),
+      from 0deg,
       #22d3ee,
       #6366f1,
       #ec4899,
       #a855f7,
       #22d3ee
     );
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    filter: blur(6px);
-    transition: opacity 0.35s ease, filter 0.35s ease;
+    animation: edgeSpin 3.5s linear infinite;
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 26px), #000 calc(100% - 6px));
+            mask: radial-gradient(farthest-side, transparent calc(100% - 26px), #000 calc(100% - 6px));
   }
-  @keyframes spinEdge {
-    to { --angle: 360deg; }
+  #edgeGlow::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    box-shadow:
+      inset 0 0 24px rgba(34, 211, 238, 0.75),
+      inset 0 0 56px rgba(168, 85, 247, 0.55);
   }
+  @keyframes edgeSpin {
+    to { transform: rotate(360deg); }
+  }
+  #edgeGlow.preview,
   #edgeGlow.listening,
   #edgeGlow.thinking,
   #edgeGlow.speaking {
     opacity: 1;
-    animation: spinEdge 3s linear infinite;
   }
-  #edgeGlow.listening { padding: 7px; filter: blur(5px) saturate(1.3); }
-  #edgeGlow.thinking  { padding: 8px; filter: blur(8px) hue-rotate(35deg); }
-  #edgeGlow.speaking  { padding: 9px; filter: blur(7px) hue-rotate(-25deg); }
-
+  #edgeGlow.listening::before { animation-duration: 4s; filter: saturate(1.25); }
+  #edgeGlow.thinking::before  { animation-duration: 1.8s; filter: hue-rotate(45deg) saturate(1.4); }
+  #edgeGlow.speaking::before  { animation-duration: 2.6s; filter: hue-rotate(-30deg) saturate(1.35); }
   .top { text-align: center; z-index: 1; }
   h1 { font-size: 1.3rem; letter-spacing: 0.25em; color: #818cf8; }
   #status { margin-top: 8px; font-size: 0.9rem; color: #94a3b8; min-height: 1.2em; }
@@ -224,6 +227,10 @@ HTML_UI = """<!DOCTYPE html>
     if (!rec) return;
     if (listening) { rec.stop(); } else { rec.start(); }
   });
+  document.querySelector(".top").addEventListener("dblclick", () => {
+    edgeGlow.classList.toggle("preview");
+    statusEl.textContent = edgeGlow.classList.contains("preview") ? "Edge preview ON" : "Tap orb to speak";
+  });
 </script>
 </body>
 </html>
@@ -257,3 +264,4 @@ async def ask(req: AskRequest):
             {"reply": f"I couldn't reach your PC right now ({e}). Make sure OLIVIE is running on port 8001."},
             status_code=200,
         )
+
