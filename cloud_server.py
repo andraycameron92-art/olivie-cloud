@@ -209,8 +209,8 @@ HTML_UI = """<!DOCTYPE html>
       setGlow("");
     };
     currentAudio.onerror = () => { speakFallback(fallbackText); };
-    currentAudio.play().catch(() =>
-}
+    currentAudio.play().catch(() => speakFallback(fallbackText));
+  }
 
   function speakFallback(text) {
     if (!("speechSynthesis" in window)) {
