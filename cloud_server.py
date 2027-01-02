@@ -172,7 +172,7 @@ def health():
 async def ask(req: AskRequest):
     try:
         async with httpx.AsyncClient(timeout=45.0) as client:
-            r = await client.post(f"{PC_URL}/ask", json={"text": req.text})
+            r = await client.post(f"{PC_URL}/phone/chat", json={"text": req.text})
             r.raise_for_status()
             data = r.json()
             return JSONResponse(data)
@@ -181,3 +181,4 @@ async def ask(req: AskRequest):
             {"reply": f"I couldn't reach your PC right now ({e}). Make sure OLIVIE is running on port 8001."},
             status_code=200,
         )
+
