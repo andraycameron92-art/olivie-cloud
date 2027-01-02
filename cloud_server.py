@@ -1,8 +1,13 @@
+import os
+import httpx
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 app = FastAPI()
+
+# Permanent Tailscale Funnel pointing to your Windows PC (port 8001)
+PC_URL = os.getenv("OLIVIE_PC_URL", "https://laptop-goj1mb0k.tail3d70cc.ts.net").rstrip("/")
 
 class AskRequest(BaseModel):
     text: str
@@ -62,7 +67,7 @@ HTML_UI = """<!DOCTYPE html>
     <button id="micBtn" aria-label="Talk to OLIVIE">&#127908;</button>
   </div>
 
-  <div class="hint">Add to Home Screen for full-screen Siri mode</div>
+  <div class="hint">Connected to your PC via Tailscale Funnel</div>
 
 <script>
   const btn = document.getElementById("micBtn");
@@ -72,6 +77,7 @@ HTML_UI = """<!DOCTYPE html>
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null;
   let listening = false;
+  let currentAudio = null;
 
   if (SpeechRec) {
     rec = new SpeechRec();
@@ -99,10 +105,14 @@ HTML_UI = """<!DOCTYPE html>
         const reply = data.reply || "Got it.";
         transcriptEl.textContent = reply;
         statusEl.textContent = "Speaking...";
-        speak(reply);
+        if (data.audio_url) {
+          playAudio(data.audio_url, reply);
+        } else {
+          speakFallback(reply);
+        }
       } catch (err) {
         statusEl.textContent = "Connection error";
-        transcriptEl.textContent = "Couldn't reach OLIVIE cloud.";
+        transcriptEl.textContent = "Couldn't reach your PC.";
       }
     };
 
@@ -119,10 +129,24 @@ HTML_UI = """<!DOCTYPE html>
     statusEl.textContent = "Voice not supported in this browser";
   }
 
-  function speak(text) {
+  function playAudio(url, fallbackText) {
+    if (currentAudio) { currentAudio.pause(); }
+    currentAudio = new Audio(url);
+    currentAudio.onended = () => { statusEl.textContent = "Tap orb to speak"; };
+    currentAudio.onerror = () => { speakFallback(fallbackText); };
+    currentAudio.play().catch(() => speakFallback(fallbackText));
+  }
+
+  function speakFallback(text) {
     if (!("speechSynthesis" in window)) { statusEl.textContent = "Tap orb to speak"; return; }
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find(v => v.lang === "en-GB" && /female|serena|martha|kate|libby|sonia/i.test(v.name)) ||
+      voices.find(v => v.lang === "en-GB") ||
+      voices.find(v => /en/i.test(v.lang));
+    if (preferred) u.voice = preferred;
     u.onend = () => { statusEl.textContent = "Tap orb to speak"; };
     window.speechSynthesis.speak(u);
   }
@@ -142,9 +166,18 @@ def root():
 
 @app.get("/health")
 def health():
-    return JSONResponse({"status": "ok", "service": "olivie-cloud"})
+    return JSONResponse({"status": "ok", "service": "olivie-cloud", "pc_url": PC_URL})
 
 @app.post("/ask")
-def ask(req: AskRequest):
-    # Placeholder reply until bridged to your local PC / Ollama
-    return {"reply": f"I heard you say: {req.text}"}
+async def ask(req: AskRequest):
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            r = await client.post(f"{PC_URL}/ask", json={"text": req.text})
+            r.raise_for_status()
+            data = r.json()
+            return JSONResponse(data)
+    except Exception as e:
+        return JSONResponse(
+            {"reply": f"I couldn't reach your PC right now ({e}). Make sure OLIVIE is running on port 8001."},
+            status_code=200,
+        )
