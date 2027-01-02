@@ -28,62 +28,49 @@ HTML_UI = """<!DOCTYPE html>
     padding: 40px 24px 50px; overflow: hidden; position: relative;
   }
 
-  /* Edge Lighting Overlay */
+  @property --angle {
+    syntax: "<angle>";
+    initial-value: 0deg;
+    inherits: false;
+  }
+
+  /* Pure Animated Edge Lighting (No PNG) */
   #edgeGlow {
     position: fixed;
     inset: 0;
     pointer-events: none;
     z-index: 9999;
-    border-radius: 0px;
+    padding: 6px;
+    border-radius: 44px;
     opacity: 0;
-    transition: opacity 0.4s ease, box-shadow 0.4s ease;
+    background: conic-gradient(
+      from var(--angle),
+      #22d3ee,
+      #6366f1,
+      #ec4899,
+      #a855f7,
+      #22d3ee
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    filter: blur(6px);
+    transition: opacity 0.35s ease, filter 0.35s ease;
   }
-  #edgeGlow.listening {
-    opacity: 1;
-    box-shadow:
-      inset 0 0 28px 6px rgba(34, 211, 238, 0.9),
-      inset 0 0 60px 14px rgba(59, 130, 246, 0.65);
-    animation: glowListen 1.4s ease-in-out infinite alternate;
+  @keyframes spinEdge {
+    to { --angle: 360deg; }
   }
-  #edgeGlow.thinking {
-    opacity: 1;
-    box-shadow:
-      inset 0 0 32px 8px rgba(168, 85, 247, 0.9),
-      inset 0 0 65px 16px rgba(99, 102, 241, 0.7);
-    animation: glowThink 1.1s ease-in-out infinite alternate;
-  }
+  #edgeGlow.listening,
+  #edgeGlow.thinking,
   #edgeGlow.speaking {
     opacity: 1;
-    box-shadow:
-      inset 0 0 34px 8px rgba(236, 72, 153, 0.85),
-      inset 0 0 70px 18px rgba(99, 102, 241, 0.75);
-    animation: glowSpeak 0.9s ease-in-out infinite alternate;
+    animation: spinEdge 3s linear infinite;
   }
-
-  @keyframes glowListen {
-    0% {
-      box-shadow: inset 0 0 20px 4px rgba(34, 211, 238, 0.7), inset 0 0 45px 10px rgba(59, 130, 246, 0.45);
-    }
-    100% {
-      box-shadow: inset 0 0 38px 10px rgba(34, 211, 238, 1), inset 0 0 75px 20px rgba(59, 130, 246, 0.8);
-    }
-  }
-  @keyframes glowThink {
-    0% {
-      box-shadow: inset 0 0 22px 5px rgba(168, 85, 247, 0.75), inset 0 0 50px 12px rgba(99, 102, 241, 0.5);
-    }
-    100% {
-      box-shadow: inset 0 0 40px 12px rgba(192, 132, 252, 1), inset 0 0 80px 22px rgba(129, 140, 248, 0.85);
-    }
-  }
-  @keyframes glowSpeak {
-    0% {
-      box-shadow: inset 0 0 24px 6px rgba(236, 72, 153, 0.7), inset 0 0 50px 12px rgba(139, 92, 246, 0.55);
-    }
-    100% {
-      box-shadow: inset 0 0 42px 12px rgba(244, 114, 182, 0.95), inset 0 0 85px 24px rgba(99, 102, 241, 0.85);
-    }
-  }
+  #edgeGlow.listening { padding: 7px; filter: blur(5px) saturate(1.3); }
+  #edgeGlow.thinking  { padding: 8px; filter: blur(8px) hue-rotate(35deg); }
+  #edgeGlow.speaking  { padding: 9px; filter: blur(7px) hue-rotate(-25deg); }
 
   .top { text-align: center; z-index: 1; }
   h1 { font-size: 1.3rem; letter-spacing: 0.25em; color: #818cf8; }
@@ -244,7 +231,7 @@ HTML_UI = """<!DOCTYPE html>
 
 @app.get("/", response_class=HTMLResponse)
 def root():
-    return HTML_UI
+    return HTMLResponse(HTML_UI, headers={"Cache-Control": "no-store, max-age=0"})
 
 @app.get("/health")
 def health():
